@@ -17,6 +17,8 @@ class Moi(AbstractModule):
     dimensions.
     """
 
+    RUNOFF_VARIABLES = {"runoff_region_id": "i8", "runoff_mean": "f8"}
+
     # MOI writes BUSBOI results under the "busboi" group, but the original
     # output metadata keeps the MOI schema under "moi -> neobam".
     # Keep the original metadata.json unchanged and only translate here.
@@ -85,6 +87,25 @@ class Moi(AbstractModule):
                     moi_ds = None
                     try:
                         moi_ds = Dataset(moi_dir / f"{int(s_rid)}_integrator.nc", "r")
+
+                        # Runoff is optional in legacy integrator files. Preserve
+                        # each algorithm's estimate and align by the SoS reach ID.
+                        for alg in self.METADATA_GROUP_MAP:
+                            if alg not in moi_ds.groups:
+                                continue
+                            for name, dtype in self.RUNOFF_VARIABLES.items():
+                                if name not in moi_ds[alg].variables:
+                                    continue
+                                values = np.ma.asarray(moi_ds[alg][name][...])
+                                if values.size != 1:
+                                    self.logger.warning("Expected scalar %s/%s for %s", alg, name, s_rid)
+                                    continue
+                                value = values.reshape(-1)[0]
+                                if np.ma.is_masked(value) or not np.isfinite(value):
+                                    continue
+                                if dtype == "i8" and (value < 0 or value != int(value)):
+                                    continue
+                                moi_dict[alg][name][index] = value
 
                         # 1. busboi safe extraction
                         try:
@@ -310,6 +331,12 @@ class Moi(AbstractModule):
         data_dict["sad"]["q"].fill(np.array([self.FILL["f8"]]))
         data_dict["sic4dvar"]["q"].fill(np.array([self.FILL["f8"]]))
 
+        for alg in self.METADATA_GROUP_MAP:
+            for name, dtype in self.RUNOFF_VARIABLES.items():
+                data_dict[alg][name] = np.full(
+                    self.sos_rids.shape[0], self.FILL[dtype], dtype=dtype)
+                data_dict[alg]["attrs"][name] = {}
+
         return data_dict
 
     def get_nc_attrs(self, nc_file, data_dict):
@@ -331,7 +358,11 @@ class Moi(AbstractModule):
                 grp = ds[alg]
                 for var_name in value["attrs"].keys():
                     if var_name in grp.variables:
-                        data_dict[alg]["attrs"][var_name] = grp[var_name].__dict__
+                        attrs = grp[var_name].__dict__.copy()
+                        if var_name in self.RUNOFF_VARIABLES:
+                            # _FillValue is fixed when write_var creates the variable.
+                            attrs.pop("_FillValue", None)
+                        data_dict[alg]["attrs"][var_name] = attrs
         finally:
             ds.close()
 
@@ -430,5 +461,11 @@ class Moi(AbstractModule):
         self.set_variable_atts(var, self._moi_meta(metadata_json, "sic4dvar", "qbar_reachScale"))
         var = self.write_var(sic_grp, "qbar_basinScale", "f8", ("num_reaches",), data_dict["sic4dvar"])
         self.set_variable_atts(var, self._moi_meta(metadata_json, "sic4dvar", "qbar_basinScale"))
+
+        for alg in self.METADATA_GROUP_MAP:
+            for name, dtype in self.RUNOFF_VARIABLES.items():
+                var = self.write_var(moi_grp[alg], name, dtype,
+                                     ("num_reaches",), data_dict[alg])
+                self.set_variable_atts(var, self._moi_meta(metadata_json, alg, name))
 
         sos_ds.close()
