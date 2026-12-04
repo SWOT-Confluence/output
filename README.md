@@ -63,3 +63,15 @@ Command line arguments:
 Example usage: ``./deploy.sh "account-id.dkr.ecr.region.amazonaws.com" "container-image-name" "prefix-for-environment" "s3-state-bucket-name" "confluence-named-profile"`
 
 Note: Run the script from the deploy directory.
+
+### MOI runoff output
+
+The final SoS file stores `moi/<algorithm>/runoff_region_id` (int64) and
+`moi/<algorithm>/runoff_mean` (float64, mm/year) on `num_reaches` for all six
+MOI algorithms. These are copied from the same-named scalar variables in each
+`<reach_id>_integrator.nc`, aligned to the SoS reach IDs. Regional values are
+repeated for member reaches. The region ID is the configured reach-ID prefix
+(default: first six digits); the mean is the estimated runoff from the Mean
+solve, not the prior. Missing files, missing variables, masked values, and
+non-finite estimates remain NetCDF fill values. Legacy MOI files are supported.
+Runoff priors, q33 estimates, and prefix length are not included in this output.

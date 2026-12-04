@@ -828,6 +828,34 @@
                 "coverage_content_type": [
                     "modelResult"
                 ]
+            },
+            "runoff_region_id": {
+                "long_name": [
+                    "MOI runoff region identifier"
+                ],
+                "comment": [
+                    "Reach ID prefix defining the runoff region; first six digits by default. Member reaches share the regional value."
+                ],
+                "units": [
+                    "1"
+                ],
+                "coverage_content_type": [
+                    "referenceInformation"
+                ]
+            },
+            "runoff_mean": {
+                "long_name": [
+                    "MOI estimated mean regional runoff"
+                ],
+                "comment": [
+                    "Estimated regional runoff from the MOI Mean discharge solve for this algorithm, repeated for each member reach. Missing if unavailable; not replaced by the runoff prior."
+                ],
+                "units": [
+                    "mm yr-1"
+                ],
+                "coverage_content_type": [
+                    "modelResult"
+                ]
             }
         },
         "hivdi": {
@@ -947,6 +975,34 @@
                 "coverage_content_type": [
                     "modelResult"
                 ]
+            },
+            "runoff_region_id": {
+                "long_name": [
+                    "MOI runoff region identifier"
+                ],
+                "comment": [
+                    "Reach ID prefix defining the runoff region; first six digits by default. Member reaches share the regional value."
+                ],
+                "units": [
+                    "1"
+                ],
+                "coverage_content_type": [
+                    "referenceInformation"
+                ]
+            },
+            "runoff_mean": {
+                "long_name": [
+                    "MOI estimated mean regional runoff"
+                ],
+                "comment": [
+                    "Estimated regional runoff from the MOI Mean discharge solve for this algorithm, repeated for each member reach. Missing if unavailable; not replaced by the runoff prior."
+                ],
+                "units": [
+                    "mm yr-1"
+                ],
+                "coverage_content_type": [
+                    "modelResult"
+                ]
             }
         },
         "metroman": {
@@ -1062,6 +1118,34 @@
                 ],
                 "valid_max": [
                     10000000
+                ],
+                "coverage_content_type": [
+                    "modelResult"
+                ]
+            },
+            "runoff_region_id": {
+                "long_name": [
+                    "MOI runoff region identifier"
+                ],
+                "comment": [
+                    "Reach ID prefix defining the runoff region; first six digits by default. Member reaches share the regional value."
+                ],
+                "units": [
+                    "1"
+                ],
+                "coverage_content_type": [
+                    "referenceInformation"
+                ]
+            },
+            "runoff_mean": {
+                "long_name": [
+                    "MOI estimated mean regional runoff"
+                ],
+                "comment": [
+                    "Estimated regional runoff from the MOI Mean discharge solve for this algorithm, repeated for each member reach. Missing if unavailable; not replaced by the runoff prior."
+                ],
+                "units": [
+                    "mm yr-1"
                 ],
                 "coverage_content_type": [
                     "modelResult"
@@ -1188,6 +1272,34 @@
                 "coverage_content_type": [
                     "modelResult"
                 ]
+            },
+            "runoff_region_id": {
+                "long_name": [
+                    "MOI runoff region identifier"
+                ],
+                "comment": [
+                    "Reach ID prefix defining the runoff region; first six digits by default. Member reaches share the regional value."
+                ],
+                "units": [
+                    "1"
+                ],
+                "coverage_content_type": [
+                    "referenceInformation"
+                ]
+            },
+            "runoff_mean": {
+                "long_name": [
+                    "MOI estimated mean regional runoff"
+                ],
+                "comment": [
+                    "Estimated regional runoff from the MOI Mean discharge solve for this algorithm, repeated for each member reach. Missing if unavailable; not replaced by the runoff prior."
+                ],
+                "units": [
+                    "mm yr-1"
+                ],
+                "coverage_content_type": [
+                    "modelResult"
+                ]
             }
         },
         "sad": {
@@ -1287,6 +1399,34 @@
                 "coverage_content_type": [
                     "modelResult"
                 ]
+            },
+            "runoff_region_id": {
+                "long_name": [
+                    "MOI runoff region identifier"
+                ],
+                "comment": [
+                    "Reach ID prefix defining the runoff region; first six digits by default. Member reaches share the regional value."
+                ],
+                "units": [
+                    "1"
+                ],
+                "coverage_content_type": [
+                    "referenceInformation"
+                ]
+            },
+            "runoff_mean": {
+                "long_name": [
+                    "MOI estimated mean regional runoff"
+                ],
+                "comment": [
+                    "Estimated regional runoff from the MOI Mean discharge solve for this algorithm, repeated for each member reach. Missing if unavailable; not replaced by the runoff prior."
+                ],
+                "units": [
+                    "mm yr-1"
+                ],
+                "coverage_content_type": [
+                    "modelResult"
+                ]
             }
         },
         "sic4dvar": {
@@ -1382,6 +1522,34 @@
                 ],
                 "valid_max": [
                     10000000
+                ],
+                "coverage_content_type": [
+                    "modelResult"
+                ]
+            },
+            "runoff_region_id": {
+                "long_name": [
+                    "MOI runoff region identifier"
+                ],
+                "comment": [
+                    "Reach ID prefix defining the runoff region; first six digits by default. Member reaches share the regional value."
+                ],
+                "units": [
+                    "1"
+                ],
+                "coverage_content_type": [
+                    "referenceInformation"
+                ]
+            },
+            "runoff_mean": {
+                "long_name": [
+                    "MOI estimated mean regional runoff"
+                ],
+                "comment": [
+                    "Estimated regional runoff from the MOI Mean discharge solve for this algorithm, repeated for each member reach. Missing if unavailable; not replaced by the runoff prior."
+                ],
+                "units": [
+                    "mm yr-1"
                 ],
                 "coverage_content_type": [
                     "modelResult"
