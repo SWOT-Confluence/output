@@ -25,57 +25,56 @@ class ssc(AbstractModule):
 
     def get_module_data(self):
 
-        ssc_files = glob.glob(os.path.join(self.input_dir, '*.csv'))
+        ssc_files = sorted(glob.glob(os.path.join(self.input_dir, '*.csv')))
+        self.logger.info(f"SSC: reading {len(ssc_files)} CSV files from {self.input_dir}")
 
         dfs = []
         for f in ssc_files:
             tile_name = os.path.basename(f).removesuffix(".csv")
-            df = pd.read_csv(f)
+            df = pd.read_csv(f, usecols=["node_id", "date", "SSC"])
             df["tile_name"] = tile_name
             dfs.append(df)
 
-        self.df = pd.concat(dfs, ignore_index=True)
+        df = pd.concat(dfs, ignore_index=True)
+        del dfs
+        self.logger.info(f"SSC: loaded {len(df)} rows")
 
-        # parsed to datetime, handling NaNs
-        # was previously date_x instead of 'date'
-        self.df['date_parsed'] = pd.to_datetime(self.df['date'], errors='coerce')
+        # Parse dates, dropping rows that could not be parsed (NaT would
+        # otherwise become a garbage int64 timestamp)
+        date_parsed = pd.to_datetime(df["date"], errors="coerce")
+        df = df.loc[date_parsed.notna()].copy()
+        date_parsed = date_parsed.loc[df.index]
 
         epoch_diff = 946684800  # seconds between 1970-01-01 and 2000-01-01
+        df["unix_timestamp"] = date_parsed.astype("int64") // 10**9 - epoch_diff
+        del date_parsed
 
-        # Add column of UNIX timestamps (as integers), skipping NaT
-        self.df['unix_timestamp'] = self.df['date_parsed'].astype('int64') // 10**9 - epoch_diff
+        # Last row wins for duplicate (node, date) pairs, as in the original loop
+        df = df.drop_duplicates(subset=["node_id", "unix_timestamp"], keep="last")
 
-        self.sorted_dates = sorted(self.df['unix_timestamp'].dropna().unique().astype(int).tolist())
+        self.sorted_dates = sorted(df["unix_timestamp"].unique().astype(int).tolist())
+        self.ssc_node_ids = df["node_id"].unique()
 
+        n_nodes, n_dates = len(self.ssc_node_ids), len(self.sorted_dates)
+        est_gb = n_nodes * n_dates * (8 + 48) / 1e9
+        self.logger.info(f"SSC: {n_nodes} nodes x {n_dates} dates, "
+                         f"estimated array memory {est_gb:.2f} GB")
 
-
-        self.ssc_node_ids = self.df.node_id.unique()
         ssc_dict = self.create_data_dict()
+        ssc_dict['ssc_date'] = np.array(self.sorted_dates, dtype=np.int64)
+        ssc_dict['ssc_nodes'] = np.asarray(self.ssc_node_ids)
 
-        ssc_dict['ssc_date'] = self.sorted_dates[:]
-        ssc_dict['ssc_nodes'] = list(self.ssc_node_ids[:])
+        # Vectorized index mapping instead of per-node filtering
+        node_idx = pd.Index(self.ssc_node_ids).get_indexer(df["node_id"])
+        date_idx = np.searchsorted(np.array(self.sorted_dates, dtype=np.int64),
+                                   df["unix_timestamp"].to_numpy())
 
+        values = df["SSC"].to_numpy(dtype=np.float64)
+        valid = ~np.isnan(values)
+        ssc_dict['ssc_pred'][node_idx[valid], date_idx[valid]] = values[valid]
+        ssc_dict['tile_name'][node_idx, date_idx] = df["tile_name"].to_numpy().astype("S48")
 
-        node_index = 0
-        for node_id in self.ssc_node_ids:
-            # if node_id in self.ssc_node_ids:
-            try:
-                node_df = self.df[self.df["node_id"] == node_id]
-
-                for _, row in node_df.iterrows():
-                    timestamp = int(row["unix_timestamp"])
-                    col_idx = self.sorted_dates.index(timestamp)
-                    value = row['SSC']
-                    if pd.notna(value):
-                        ssc_dict['ssc_pred'][node_index, col_idx] = value
-
-                    ssc_dict['tile_name'][node_index, col_idx] = row['tile_name']
-
-
-            except Exception as e:
-                self.logger.warning(f"Node failed: {node_id} | Error: {str(e)}")
-            node_index += 1
-
+        self.logger.info("SSC: data arrays populated")
         return ssc_dict
 
     def create_data_dict(self):
