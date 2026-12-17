@@ -26,28 +26,56 @@ class ssc(AbstractModule):
     def get_module_data(self):
 
         ssc_files = sorted(glob.glob(os.path.join(self.input_dir, '*.csv')))
-        self.logger.info(f"SSC: reading {len(ssc_files)} CSV files from {self.input_dir}")
+        n_files = len(ssc_files)
+        self.logger.info(f"SSC: reading {n_files} CSV files from {self.input_dir}")
 
-        dfs = []
-        for f in ssc_files:
-            tile_name = os.path.basename(f).removesuffix(".csv")
-            df = pd.read_csv(f, usecols=["node_id", "date", "SSC"])
-            df["tile_name"] = tile_name
-            dfs.append(df)
-
-        df = pd.concat(dfs, ignore_index=True)
-        del dfs
-        self.logger.info(f"SSC: loaded {len(df)} rows")
-
-        # Parse dates, dropping rows that could not be parsed (NaT would
-        # otherwise become a garbage int64 timestamp)
-        date_parsed = pd.to_datetime(df["date"], errors="coerce")
-        df = df.loc[date_parsed.notna()].copy()
-        date_parsed = date_parsed.loc[df.index]
-
+        wanted = {"node_id", "date", "SSC"}
         epoch_diff = 946684800  # seconds between 1970-01-01 and 2000-01-01
-        df["unix_timestamp"] = date_parsed.astype("int64") // 10**9 - epoch_diff
-        del date_parsed
+
+        frames = []
+        tile_names = []
+        skipped = 0
+        for i, f in enumerate(ssc_files):
+            try:
+                # Callable usecols tolerates missing columns; we check below
+                df = pd.read_csv(f, usecols=lambda c: c in wanted)
+            except (pd.errors.EmptyDataError, pd.errors.ParserError, UnicodeDecodeError) as e:
+                self.logger.warning(f"SSC: skipping unreadable file {f}: {e}")
+                skipped += 1
+                continue
+            if not wanted.issubset(df.columns):
+                self.logger.warning(f"SSC: skipping {f}, missing columns {sorted(wanted - set(df.columns))}")
+                skipped += 1
+                continue
+            if df.empty:
+                skipped += 1
+                continue
+
+            # Compact per-file representation: parsed date, tile index not name
+            dates = pd.to_datetime(df["date"], errors="coerce")
+            keep = dates.notna()
+            if not keep.any():
+                skipped += 1
+                continue
+            out = pd.DataFrame({
+                "node_id": df["node_id"].to_numpy()[keep.to_numpy()],
+                "unix_timestamp": (dates[keep].astype("int64") // 10**9 - epoch_diff).to_numpy(),
+                "SSC": df["SSC"].to_numpy(dtype=np.float64)[keep.to_numpy()],
+                "tile_idx": np.int32(len(tile_names)),
+            })
+            tile_names.append(os.path.basename(f).removesuffix(".csv"))
+            frames.append(out)
+
+            if (i + 1) % 10000 == 0:
+                self.logger.info(f"SSC: read {i + 1}/{n_files} files ({skipped} skipped)")
+
+        self.logger.info(f"SSC: read {len(frames)} usable files, skipped {skipped}")
+        if not frames:
+            raise ValueError("SSC: no usable CSV files found")
+
+        df = pd.concat(frames, ignore_index=True)
+        del frames
+        self.logger.info(f"SSC: loaded {len(df)} rows")
 
         # Last row wins for duplicate (node, date) pairs, as in the original loop
         df = df.drop_duplicates(subset=["node_id", "unix_timestamp"], keep="last")
@@ -72,7 +100,8 @@ class ssc(AbstractModule):
         values = df["SSC"].to_numpy(dtype=np.float64)
         valid = ~np.isnan(values)
         ssc_dict['ssc_pred'][node_idx[valid], date_idx[valid]] = values[valid]
-        ssc_dict['tile_name'][node_idx, date_idx] = df["tile_name"].to_numpy().astype("S48")
+        names = np.array(tile_names).astype("S48")
+        ssc_dict['tile_name'][node_idx, date_idx] = names[df["tile_idx"].to_numpy()]
 
         self.logger.info("SSC: data arrays populated")
         return ssc_dict
