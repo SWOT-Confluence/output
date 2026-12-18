@@ -66,3 +66,24 @@ jobs:
           pull: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+      # Standalone SSC image (separate entrypoint: run_ssc.py)
+      - name: Extract metadata (tags, labels) for SSC Docker image
+        id: meta_ssc
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-ssc
+          tags: |
+            type=pep440,pattern={{version}},value=${{ env.APP_VERSION }}
+          flavor: |
+            latest=true
+
+      - name: Build and push SSC Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: Dockerfile.ssc
+          push: true
+          pull: true
+          tags: ${{ steps.meta_ssc.outputs.tags }}
+          labels: ${{ steps.meta_ssc.outputs.labels }}
