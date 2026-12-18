@@ -23,7 +23,17 @@ class ssc(AbstractModule):
         
         self.nids = nids
 
-    def get_module_data(self):
+    def read_observations(self):
+        """Read SSC CSVs; return (df, tile_names) of flat observations.
+
+        Rows are restricted to this continent's nodes (self.nids) when given.
+        df columns: node_id, unix_timestamp, SSC, tile_idx (index into
+        tile_names). Duplicate (node, date) rows collapse, last one wins.
+        """
+
+        node_filter = None
+        if self.nids is not None and len(self.nids):
+            node_filter = pd.Index(np.asarray(self.nids))
 
         ssc_files = sorted(glob.glob(os.path.join(self.input_dir, '*.csv')))
         n_files = len(ssc_files)
@@ -37,7 +47,7 @@ class ssc(AbstractModule):
         skipped = 0
         for i, f in enumerate(ssc_files):
             try:
-                # Callable usecols tolerates missing columns; we check below
+                # Callable usecols tolerates missing columns; checked below
                 df = pd.read_csv(f, usecols=lambda c: c in wanted)
             except (pd.errors.EmptyDataError, pd.errors.ParserError, UnicodeDecodeError) as e:
                 self.logger.warning(f"SSC: skipping unreadable file {f}: {e}")
@@ -47,63 +57,58 @@ class ssc(AbstractModule):
                 self.logger.warning(f"SSC: skipping {f}, missing columns {sorted(wanted - set(df.columns))}")
                 skipped += 1
                 continue
-            if df.empty:
-                skipped += 1
-                continue
 
-            # Compact per-file representation: parsed date, tile index not name
             dates = pd.to_datetime(df["date"], errors="coerce")
-            keep = dates.notna()
+            keep = dates.notna().to_numpy()
+            if node_filter is not None:
+                keep &= df["node_id"].isin(node_filter).to_numpy()
             if not keep.any():
-                skipped += 1
-                continue
-            out = pd.DataFrame({
-                "node_id": df["node_id"].to_numpy()[keep.to_numpy()],
+                continue  # nothing for this continent in this tile
+
+            frames.append(pd.DataFrame({
+                "node_id": df["node_id"].to_numpy()[keep],
                 "unix_timestamp": (dates[keep].astype("int64") // 10**9 - epoch_diff).to_numpy(),
-                "SSC": df["SSC"].to_numpy(dtype=np.float64)[keep.to_numpy()],
+                "SSC": df["SSC"].to_numpy(dtype=np.float64)[keep],
                 "tile_idx": np.int32(len(tile_names)),
-            })
+            }))
             tile_names.append(os.path.basename(f).removesuffix(".csv"))
-            frames.append(out)
 
             if (i + 1) % 10000 == 0:
                 self.logger.info(f"SSC: read {i + 1}/{n_files} files ({skipped} skipped)")
 
-        self.logger.info(f"SSC: read {len(frames)} usable files, skipped {skipped}")
+        self.logger.info(f"SSC: {len(frames)} files had matching data, {skipped} skipped")
         if not frames:
-            raise ValueError("SSC: no usable CSV files found")
+            raise ValueError("SSC: no usable observations found")
 
         df = pd.concat(frames, ignore_index=True)
         del frames
-        self.logger.info(f"SSC: loaded {len(df)} rows")
-
-        # Last row wins for duplicate (node, date) pairs, as in the original loop
         df = df.drop_duplicates(subset=["node_id", "unix_timestamp"], keep="last")
+        self.logger.info(f"SSC: {len(df)} observations, {df['node_id'].nunique()} nodes")
+        return df, tile_names
 
+    def get_module_data(self):
+        """Dense (nodes x dates) arrays, used by the SoS Append path."""
+
+        df, tile_names = self.read_observations()
         self.sorted_dates = sorted(df["unix_timestamp"].unique().astype(int).tolist())
         self.ssc_node_ids = df["node_id"].unique()
 
         n_nodes, n_dates = len(self.ssc_node_ids), len(self.sorted_dates)
-        est_gb = n_nodes * n_dates * (8 + 48) / 1e9
         self.logger.info(f"SSC: {n_nodes} nodes x {n_dates} dates, "
-                         f"estimated array memory {est_gb:.2f} GB")
+                         f"estimated dense array memory {n_nodes * n_dates * 56 / 1e9:.2f} GB")
 
         ssc_dict = self.create_data_dict()
-        ssc_dict['ssc_date'] = np.array(self.sorted_dates, dtype=np.int64)
+        dates = np.array(self.sorted_dates, dtype=np.int64)
+        ssc_dict['ssc_date'] = dates
         ssc_dict['ssc_nodes'] = np.asarray(self.ssc_node_ids)
 
-        # Vectorized index mapping instead of per-node filtering
         node_idx = pd.Index(self.ssc_node_ids).get_indexer(df["node_id"])
-        date_idx = np.searchsorted(np.array(self.sorted_dates, dtype=np.int64),
-                                   df["unix_timestamp"].to_numpy())
-
+        date_idx = np.searchsorted(dates, df["unix_timestamp"].to_numpy())
         values = df["SSC"].to_numpy(dtype=np.float64)
         valid = ~np.isnan(values)
         ssc_dict['ssc_pred'][node_idx[valid], date_idx[valid]] = values[valid]
         names = np.array(tile_names).astype("S48")
         ssc_dict['tile_name'][node_idx, date_idx] = names[df["tile_idx"].to_numpy()]
-
-        self.logger.info("SSC: data arrays populated")
         return ssc_dict
 
     def create_data_dict(self):
